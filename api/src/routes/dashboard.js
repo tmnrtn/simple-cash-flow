@@ -9,7 +9,8 @@ const entriesCte = `
   params AS (
     SELECT
       MAX(balance_date) AS start_date,
-      (SELECT balance_amount FROM balance WHERE balance_date = (SELECT MAX(balance_date) FROM balance)) AS initial_balance
+      -- Several entries can share the latest date; the most recently entered wins.
+      (SELECT balance_amount FROM balance ORDER BY balance_date DESC, id DESC LIMIT 1) AS initial_balance
     FROM balance
   ),
   entries AS (

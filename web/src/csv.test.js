@@ -1,4 +1,4 @@
-import { toCsv, parseCsv } from './csv';
+import { toCsv, parseCsv, downloadCsv } from './csv';
 
 test('round-trips simple rows', () => {
   const csv = toCsv(
@@ -27,4 +27,22 @@ test('quotes and unquotes fields with commas, quotes and newlines', () => {
 test('ignores a trailing newline', () => {
   const { rows } = parseCsv('a,b\n1,2\n');
   expect(rows).toHaveLength(1);
+});
+
+test('downloadCsv saves the text through a temporary object URL', async () => {
+  URL.createObjectURL = vi.fn(() => 'blob:csv');
+  URL.revokeObjectURL = vi.fn();
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+    expect(this.download).toBe('out.csv');
+    expect(this.href).toBe('blob:csv');
+  });
+
+  downloadCsv('out.csv', 'a,b\n1,2');
+
+  expect(click).toHaveBeenCalledTimes(1);
+  const blob = URL.createObjectURL.mock.calls[0][0];
+  expect(blob.type).toBe('text/csv;charset=utf-8');
+  expect(await blob.text()).toBe('a,b\n1,2');
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:csv');
+  click.mockRestore();
 });

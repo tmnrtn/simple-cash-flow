@@ -1,5 +1,4 @@
 const express = require('express');
-const cors = require('cors');
 const db = require('./db');
 const { migrate } = require('./migrate');
 const { maybeSeedDemo } = require('./seed');
@@ -12,7 +11,10 @@ const app = express();
 // Trust the reverse proxy (web container / ingress) so req.secure and req.ip
 // reflect the original client via X-Forwarded-* headers.
 app.set('trust proxy', 1);
-app.use(cors());
+// Don't advertise the framework in an X-Powered-By header.
+app.disable('x-powered-by');
+// No CORS middleware: the SPA is served same-origin (nginx in production, the
+// Vite proxy in dev), so cross-origin access is deliberately not allowed.
 app.use(express.json());
 
 // Unauthenticated liveness probe for container healthchecks.
