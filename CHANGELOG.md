@@ -6,7 +6,6 @@
 ### Bug Fixes
 
 * **api:** dashboard 500 when two balances share the latest date ([c43719c](https://github.com/tmnrtn/simple-cash-flow/commit/c43719c70c9926fa0ba7caf69adbdab6b6a2d754))
-* **api:** dates shift a day when the API runs ahead of UTC ([7455d17](https://github.com/tmnrtn/simple-cash-flow/commit/7455d1766c6dc7faa20af82bbcc1b366a503be13))
 * **api:** dates shift a day when the API runs ahead of UTC ([1ae5275](https://github.com/tmnrtn/simple-cash-flow/commit/1ae52753dda35ee59adef14481831444c68f699a))
 * **api:** drop CORS middleware and the X-Powered-By header ([f5162da](https://github.com/tmnrtn/simple-cash-flow/commit/f5162dac4fca296f9eda6013bf4b2902ec1b0598))
 * **web:** associate form labels with their controls; resolve Sonar smells ([cc23d7c](https://github.com/tmnrtn/simple-cash-flow/commit/cc23d7c17edf5456c955356567af819b7569efc4))
