@@ -436,3 +436,17 @@ test('transactions: update, toggle paid, undo an exception, delete', async () =>
   assert.strictEqual((await send('DELETE', `/api/transactions/${id}`)).status, 204);
   assert.strictEqual((await get('/api/transactions')).length, 0);
 });
+
+test('dashboard uses the latest-entered balance when several share the latest date', async () => {
+  await db.query('TRUNCATE transaction, balance, recurrence_exception RESTART IDENTITY CASCADE');
+  await db.query(`
+    INSERT INTO balance (balance_date, balance_amount)
+    VALUES ('2026-01-01', 500), ('2026-01-05', 1000), ('2026-01-05', 1200)
+  `);
+
+  const res = await fetch(`${baseURL}/api/dashboard`);
+  assert.strictEqual(res.status, 200);
+  const { start_date, balances } = await res.json();
+  assert.strictEqual(start_date, '2026-01-05');
+  assert.strictEqual(Number(balances[0].start_balance), 1200);
+});
