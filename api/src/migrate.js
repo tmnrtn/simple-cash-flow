@@ -1,5 +1,5 @@
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const MIGRATIONS_DIR = path.join(__dirname, '..', 'migrations');
 // Arbitrary constant so concurrent API starts serialize on the same lock.

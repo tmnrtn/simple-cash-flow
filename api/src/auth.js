@@ -1,4 +1,4 @@
-const crypto = require('crypto');
+const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const { Router } = require('express');
 
@@ -53,7 +53,7 @@ function sign(payload) {
 }
 
 function verify(token) {
-  if (!token || !token.includes('.')) return null;
+  if (!token?.includes('.')) return null;
   const [data, sig] = token.split('.');
   const expected = crypto.createHmac('sha256', SECRET).update(data).digest('base64url');
   const sigBuf = Buffer.from(sig);
