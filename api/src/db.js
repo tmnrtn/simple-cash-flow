@@ -1,4 +1,9 @@
-const { Pool } = require('pg');
+const { Pool, types } = require('pg');
+
+// Return DATE columns as their 'YYYY-MM-DD' text. pg's default parses them into
+// a JS Date at local midnight, which JSON then serialises in UTC — a day early
+// whenever the API runs in a timezone ahead of UTC.
+types.setTypeParser(types.builtins.DATE, (val) => val);
 
 // Fail fast rather than silently falling back to a well-known password.
 if (!process.env.DB_PASSWORD) {

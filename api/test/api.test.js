@@ -450,3 +450,36 @@ test('dashboard uses the latest-entered balance when several share the latest da
   assert.strictEqual(start_date, '2026-01-05');
   assert.strictEqual(Number(balances[0].start_balance), 1200);
 });
+
+test('DATE columns come back as YYYY-MM-DD whatever the server timezone', async () => {
+  // pg's default parses DATE as local midnight, which JSON then serialises in
+  // UTC — a day early anywhere ahead of UTC. Run this test well east of UTC.
+  const originalTz = process.env.TZ;
+  process.env.TZ = 'Pacific/Auckland';
+  try {
+    await db.query('TRUNCATE transaction, balance, recurrence_exception RESTART IDENTITY CASCADE');
+    await postJson('/api/balance', { balance_date: '2026-06-30', balance_amount: 100 });
+    await postJson('/api/transactions', {
+      is_income: true,
+      counterparty: 'Client',
+      amount: 10,
+      due_date: '2026-07-01',
+      recurrence: 'weekly',
+      recurrence_end: '2026-08-31',
+    });
+
+    const [balance] = await get('/api/balance');
+    assert.strictEqual(balance.balance_date, '2026-06-30');
+
+    const [tx] = await get('/api/transactions');
+    assert.strictEqual(tx.due_date, '2026-07-01');
+    assert.strictEqual(tx.recurrence_end, '2026-08-31');
+
+    const { balances, receipts } = await get('/api/dashboard');
+    assert.strictEqual(balances[0].week_end, '2026-07-06');
+    assert.strictEqual(receipts[0].week_end, '2026-07-06');
+  } finally {
+    if (originalTz === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTz;
+  }
+});
