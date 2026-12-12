@@ -296,3 +296,143 @@ test('exceptions are rejected for non-recurring or missing transactions', async 
   });
   assert.strictEqual(missing.status, 404);
 });
+
+const send = (method, path, body) =>
+  fetch(`${baseURL}${path}`, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+
+test('public endpoints: config, and auth routes report auth disabled', async () => {
+  assert.deepStrictEqual(await get('/api/config'), { currency: 'GBP', locale: null });
+  assert.deepStrictEqual(await get('/api/auth/me'), {
+    authenticated: true,
+    authDisabled: true,
+    username: null,
+  });
+  const login = await postJson('/api/auth/login', {});
+  assert.deepStrictEqual(await login.json(), { authenticated: true, authDisabled: true });
+});
+
+test('responses do not advertise Express or allow cross-origin reads', async () => {
+  const res = await fetch(`${baseURL}/api/health`, { headers: { Origin: 'https://evil.example' } });
+  assert.strictEqual(res.headers.get('x-powered-by'), null);
+  assert.strictEqual(res.headers.get('access-control-allow-origin'), null);
+});
+
+test('balance: create, list newest first, update, delete', async () => {
+  await db.query('TRUNCATE balance RESTART IDENTITY');
+
+  const created = await postJson('/api/balance', {
+    balance_date: '2026-01-05',
+    balance_amount: '1000.50',
+  });
+  assert.strictEqual(created.status, 201);
+  const { id } = await created.json();
+  await postJson('/api/balance', { balance_date: '2026-01-12', balance_amount: 2000 });
+
+  const list = await get('/api/balance');
+  assert.deepStrictEqual(
+    list.map((b) => [b.balance_date.slice(0, 10), b.balance_amount]),
+    [
+      ['2026-01-12', '2000.00'],
+      ['2026-01-05', '1000.50'],
+    ]
+  );
+
+  const updated = await send('PUT', `/api/balance/${id}`, {
+    balance_date: '2026-01-06',
+    balance_amount: 900,
+  });
+  assert.strictEqual(updated.status, 200);
+  assert.strictEqual((await updated.json()).balance_amount, '900.00');
+
+  const missing = await send('PUT', '/api/balance/999', {
+    balance_date: '2026-01-06',
+    balance_amount: 900,
+  });
+  assert.strictEqual(missing.status, 404);
+
+  const invalid = await postJson('/api/balance', { balance_date: 'soon', balance_amount: 1 });
+  assert.strictEqual(invalid.status, 400);
+
+  assert.strictEqual((await send('DELETE', `/api/balance/${id}`)).status, 204);
+  assert.strictEqual((await get('/api/balance')).length, 1);
+});
+
+for (const resource of ['projects', 'categories']) {
+  test(`${resource}: create, list by name, rename, delete`, async () => {
+    const zed = await (await postJson(`/api/${resource}`, { name: 'Zed' })).json();
+    const abe = await (await postJson(`/api/${resource}`, { name: 'Abe' })).json();
+
+    const names = (await get(`/api/${resource}`)).map((r) => r.name);
+    assert.ok(names.indexOf('Abe') < names.indexOf('Zed'), 'listed alphabetically');
+
+    const renamed = await send('PUT', `/api/${resource}/${zed.id}`, { name: 'Zed 2' });
+    assert.strictEqual(renamed.status, 200);
+    assert.strictEqual((await renamed.json()).name, 'Zed 2');
+
+    const missing = await send('PUT', `/api/${resource}/99999`, { name: 'x' });
+    assert.strictEqual(missing.status, 404);
+
+    for (const id of [zed.id, abe.id]) {
+      assert.strictEqual((await send('DELETE', `/api/${resource}/${id}`)).status, 204);
+    }
+    const remaining = (await get(`/api/${resource}`)).map((r) => r.name);
+    assert.ok(!remaining.includes('Abe') && !remaining.includes('Zed 2'));
+  });
+}
+
+test('transactions: update, toggle paid, undo an exception, delete', async () => {
+  await db.query('TRUNCATE transaction, recurrence_exception RESTART IDENTITY CASCADE');
+  const body = {
+    is_income: false,
+    counterparty: 'Supplier',
+    amount: 100,
+    due_date: '2026-01-01',
+    recurrence: 'monthly',
+  };
+  const { id } = await (await postJson('/api/transactions', body)).json();
+
+  const updated = await send('PUT', `/api/transactions/${id}`, {
+    ...body,
+    amount: 150,
+    recurrence_end: '2026-02-28',
+  });
+  assert.strictEqual(updated.status, 200);
+  const row = await updated.json();
+  assert.strictEqual(row.amount, '150.00');
+  assert.strictEqual(row.recurrence_end.slice(0, 10), '2026-02-28');
+
+  const missing = await send('PUT', '/api/transactions/999', body);
+  assert.strictEqual(missing.status, 404);
+
+  const endWithoutRecurrence = await send('PUT', `/api/transactions/${id}`, {
+    ...body,
+    recurrence: null,
+    recurrence_end: '2026-02-28',
+  });
+  assert.strictEqual(endWithoutRecurrence.status, 400);
+  assert.match((await endWithoutRecurrence.json()).error, /recurrence_end requires a recurrence/);
+
+  const paid = await send('PATCH', `/api/transactions/${id}/paid`, { paid: true });
+  assert.strictEqual(paid.status, 200);
+  assert.strictEqual((await paid.json()).paid, true);
+  assert.strictEqual(
+    (await send('PATCH', '/api/transactions/999/paid', { paid: true })).status,
+    404
+  );
+  assert.strictEqual((await send('PATCH', `/api/transactions/${id}/paid`, {})).status, 400);
+
+  await postJson(`/api/transactions/${id}/exceptions`, { occurrence_date: '2026-01-01' });
+  assert.strictEqual(
+    (await send('DELETE', `/api/transactions/${id}/exceptions/2026-01-01`)).status,
+    204
+  );
+  const { rows } = await db.query('SELECT COUNT(*)::int AS n FROM recurrence_exception');
+  assert.strictEqual(rows[0].n, 0);
+
+  assert.strictEqual((await send('DELETE', `/api/transactions/${id}`)).status, 204);
+  assert.strictEqual((await get('/api/transactions')).length, 0);
+});
