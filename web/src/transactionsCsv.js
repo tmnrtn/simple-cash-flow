@@ -14,7 +14,9 @@ export const TX_FIELDS = [
   { key: 'recurrence_end', label: 'Recurrence end' },
 ];
 
-const RECURRENCES = ['weekly', 'monthly', 'quarterly', 'annually'];
+const RECURRENCES = new Set(['weekly', 'monthly', 'quarterly', 'annually']);
+const INCOME_TYPES = new Set(['income', 'true', 'in', '1']);
+const EXPENSE_TYPES = new Set(['expense', 'false', 'out', '0']);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function transactionsToCsv(rows, fmtDate) {
@@ -35,64 +37,75 @@ export function transactionsToCsv(rows, fmtDate) {
   );
 }
 
+// Each parser below returns { value } on success or { error } with a
+// human-readable message; rowToPayload stops at the first error.
+
+function parseType(raw) {
+  const type = (raw || '').toLowerCase();
+  if (INCOME_TYPES.has(type)) return { value: true };
+  if (EXPENSE_TYPES.has(type)) return { value: false };
+  return { error: `type must be income or expense (got "${raw || ''}")` };
+}
+
+function parseAmount(raw) {
+  const amount = Number(raw);
+  if (!Number.isFinite(amount) || amount <= 0) return { error: 'amount must be a number > 0' };
+  return { value: amount };
+}
+
+function parseDueDate(raw) {
+  const date = (raw || '').slice(0, 10);
+  if (!DATE_RE.test(date)) return { error: 'due_date must be YYYY-MM-DD' };
+  return { value: date };
+}
+
+// Resolve an optional name (case-insensitive) to the matching record's id.
+function lookupId(list, name, label) {
+  if (!name) return { value: null };
+  const match = list.find((x) => x.name.toLowerCase() === name.toLowerCase());
+  if (!match) return { error: `unknown ${label} "${name}"` };
+  return { value: match.id };
+}
+
+function parseRecurrence(raw) {
+  if (!raw) return { value: null };
+  const r = raw.toLowerCase();
+  if (!RECURRENCES.has(r)) return { error: `invalid recurrence "${raw}"` };
+  return { value: r };
+}
+
+function parseRecurrenceEnd(raw, recurrence) {
+  if (!raw) return { value: null };
+  const date = raw.slice(0, 10);
+  if (!DATE_RE.test(date)) return { error: 'recurrence_end must be YYYY-MM-DD' };
+  if (!recurrence) return { error: 'recurrence_end requires a recurrence' };
+  return { value: date };
+}
+
 // Turn a mapped CSV row (keyed by TX_FIELDS keys) into a validated API payload.
 // Returns { payload } on success or { error } with a human-readable message.
 export function rowToPayload(mapped, { categories = [], projects = [] } = {}) {
-  const type = (mapped.type || '').toLowerCase();
-  let is_income;
-  if (['income', 'true', 'in', '1'].includes(type)) is_income = true;
-  else if (['expense', 'false', 'out', '0'].includes(type)) is_income = false;
-  else return { error: `type must be income or expense (got "${mapped.type || ''}")` };
+  const recurrence = parseRecurrence(mapped.recurrence);
+  const fields = [
+    ['is_income', () => parseType(mapped.type)],
+    ['amount', () => parseAmount(mapped.amount)],
+    ['due_date', () => parseDueDate(mapped.due_date)],
+    ['category', () => lookupId(categories, mapped.category, 'category')],
+    ['project_id', () => lookupId(projects, mapped.project, 'project')],
+    ['recurrence', () => recurrence],
+    ['recurrence_end', () => parseRecurrenceEnd(mapped.recurrence_end, recurrence.value)],
+  ];
 
-  const amount = Number(mapped.amount);
-  if (!Number.isFinite(amount) || amount <= 0) return { error: 'amount must be a number > 0' };
-
-  const due_date = (mapped.due_date || '').slice(0, 10);
-  if (!DATE_RE.test(due_date)) return { error: 'due_date must be YYYY-MM-DD' };
-
-  const byName = (list, name) => list.find((x) => x.name.toLowerCase() === name.toLowerCase());
-
-  let category = null;
-  if (mapped.category) {
-    const match = byName(categories, mapped.category);
-    if (!match) return { error: `unknown category "${mapped.category}"` };
-    category = match.id;
-  }
-
-  let project_id = null;
-  if (mapped.project) {
-    const match = byName(projects, mapped.project);
-    if (!match) return { error: `unknown project "${mapped.project}"` };
-    project_id = match.id;
-  }
-
-  let recurrence = null;
-  if (mapped.recurrence) {
-    const r = mapped.recurrence.toLowerCase();
-    if (!RECURRENCES.includes(r)) return { error: `invalid recurrence "${mapped.recurrence}"` };
-    recurrence = r;
-  }
-
-  let recurrence_end = null;
-  if (mapped.recurrence_end) {
-    recurrence_end = mapped.recurrence_end.slice(0, 10);
-    if (!DATE_RE.test(recurrence_end)) return { error: 'recurrence_end must be YYYY-MM-DD' };
-    if (!recurrence) return { error: 'recurrence_end requires a recurrence' };
-  }
-
-  return {
-    payload: {
-      is_income,
-      counterparty: mapped.counterparty || null,
-      description: mapped.description || null,
-      amount,
-      due_date,
-      category,
-      project_id,
-      recurrence,
-      recurrence_end,
-    },
+  const payload = {
+    counterparty: mapped.counterparty || null,
+    description: mapped.description || null,
   };
+  for (const [key, parse] of fields) {
+    const { value, error } = parse();
+    if (error) return { error };
+    payload[key] = value;
+  }
+  return { payload };
 }
 
 // Best-effort mapping of CSV headers onto TX_FIELDS by normalised name/synonyms.

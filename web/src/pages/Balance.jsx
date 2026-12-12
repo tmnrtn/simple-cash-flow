@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { api } from '../api';
+import React from 'react';
 import Modal from '../components/Modal';
+import { Field, FormActions, inputClass } from '../components/form';
 import { formatCurrency } from '../format';
 import { toCsv, downloadCsv } from '../csv';
+import { useCrud } from '../useCrud';
 
 const empty = { balance_date: '', balance_amount: '' };
 
@@ -10,51 +11,18 @@ function fmt(date) {
   return date ? date.slice(0, 10) : '';
 }
 
+const toForm = (row) => ({
+  balance_date: fmt(row.balance_date),
+  balance_amount: row.balance_amount,
+});
+const validate = (form) =>
+  !form.balance_date || form.balance_amount === '' ? 'All fields required' : '';
+
 export default function Balance() {
-  const [rows, setRows] = useState([]);
-  const [modal, setModal] = useState(null); // null | { mode: 'add'|'edit', data }
-  const [form, setForm] = useState(empty);
-  const [error, setError] = useState('');
-
-  const load = () => api.get('/api/balance').then(setRows);
-  useEffect(() => {
-    load();
-  }, []);
-
-  function openAdd() {
-    setForm(empty);
-    setError('');
-    setModal({ mode: 'add' });
-  }
-  function openEdit(row) {
-    setForm({ balance_date: fmt(row.balance_date), balance_amount: row.balance_amount });
-    setError('');
-    setModal({ mode: 'edit', id: row.id });
-  }
-  function close() {
-    setModal(null);
-  }
-
-  async function save() {
-    if (!form.balance_date || form.balance_amount === '') {
-      setError('All fields required');
-      return;
-    }
-    try {
-      if (modal.mode === 'add') await api.post('/api/balance', form);
-      else await api.put(`/api/balance/${modal.id}`, form);
-      close();
-      load();
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  async function del(id) {
-    if (!confirm('Delete this balance entry?')) return;
-    await api.delete(`/api/balance/${id}`);
-    load();
-  }
+  const { rows, modal, form, setField, error, openAdd, openEdit, close, save, remove } = useCrud(
+    '/api/balance',
+    { empty, toForm, validate }
+  );
 
   return (
     <div>
@@ -80,7 +48,7 @@ export default function Balance() {
             Export CSV
           </button>
           <button
-            onClick={openAdd}
+            onClick={() => openAdd()}
             className="px-3 py-1.5 bg-blue-600 text-white text-sm rounded hover:bg-blue-700"
           >
             + Add
@@ -106,7 +74,10 @@ export default function Balance() {
                   <button onClick={() => openEdit(row)} className="text-blue-600 hover:underline">
                     Edit
                   </button>
-                  <button onClick={() => del(row.id)} className="text-red-500 hover:underline">
+                  <button
+                    onClick={() => remove(row.id, 'Delete this balance entry?')}
+                    className="text-red-500 hover:underline"
+                  >
                     Delete
                   </button>
                 </td>
@@ -126,40 +97,24 @@ export default function Balance() {
       {modal && (
         <Modal title={modal.mode === 'add' ? 'Add Balance' : 'Edit Balance'} onClose={close}>
           <div className="space-y-3">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Date</label>
+            <Field label="Date">
               <input
                 type="date"
                 value={form.balance_date}
-                onChange={(e) => setForm((f) => ({ ...f, balance_date: e.target.value }))}
-                className="w-full border rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                onChange={(e) => setField('balance_date', e.target.value)}
+                className={inputClass}
               />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Amount</label>
+            </Field>
+            <Field label="Amount">
               <input
                 type="number"
                 step="0.01"
                 value={form.balance_amount}
-                onChange={(e) => setForm((f) => ({ ...f, balance_amount: e.target.value }))}
-                className="w-full border rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                onChange={(e) => setField('balance_amount', e.target.value)}
+                className={inputClass}
               />
-            </div>
-            {error && <p className="text-red-500 text-sm">{error}</p>}
-            <div className="flex justify-end gap-2 pt-1">
-              <button
-                onClick={close}
-                className="px-4 py-1.5 text-sm border rounded hover:bg-gray-50"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={save}
-                className="px-4 py-1.5 text-sm bg-blue-600 text-white rounded hover:bg-blue-700"
-              >
-                Save
-              </button>
-            </div>
+            </Field>
+            <FormActions error={error} onCancel={close} onSave={save} />
           </div>
         </Modal>
       )}

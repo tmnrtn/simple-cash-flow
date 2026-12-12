@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
 import Modal from '../components/Modal';
+import { Field, FormActions, inputClass } from '../components/form';
 import ImportModal from '../components/ImportModal';
 import { formatCurrency } from '../format';
 import { downloadCsv } from '../csv';
 import { transactionsToCsv } from '../transactionsCsv';
+import { useCrud } from '../useCrud';
 
 const empty = {
   is_income: true,
@@ -30,6 +32,28 @@ function fmt(date) {
   return date ? date.slice(0, 10) : '';
 }
 
+const toForm = (row) => ({
+  is_income: row.is_income,
+  counterparty: row.counterparty || '',
+  description: row.description || '',
+  amount: row.amount,
+  due_date: fmt(row.due_date),
+  category: row.category || '',
+  project_id: row.project_id || '',
+  recurrence: row.recurrence || '',
+  recurrence_end: fmt(row.recurrence_end),
+});
+
+const validate = (form) =>
+  !form.counterparty || !form.amount || !form.due_date
+    ? 'Counterparty, amount and due date are required'
+    : '';
+
+function amountClass(row, paid) {
+  if (paid) return 'line-through text-gray-400';
+  return row.is_income ? 'text-green-700' : 'text-red-700';
+}
+
 const categoryColours = {
   Payroll: 'bg-blue-100 text-blue-700',
   'VAT/Tax': 'bg-yellow-100 text-yellow-700',
@@ -38,70 +62,29 @@ const categoryColours = {
 };
 
 export default function Transactions() {
-  const [rows, setRows] = useState([]);
+  const {
+    rows,
+    load,
+    modal,
+    form,
+    setForm,
+    setField,
+    error,
+    openAdd,
+    openEdit,
+    close,
+    save,
+    remove,
+  } = useCrud('/api/transactions', { empty, toForm, validate });
   const [categories, setCategories] = useState([]);
   const [projects, setProjects] = useState([]);
   const [filter, setFilter] = useState('all');
-  const [modal, setModal] = useState(null);
-  const [form, setForm] = useState(empty);
-  const [error, setError] = useState('');
   const [importing, setImporting] = useState(false);
 
-  const load = () => api.get('/api/transactions').then(setRows);
   useEffect(() => {
-    load();
     api.get('/api/categories').then(setCategories);
     api.get('/api/projects').then(setProjects);
   }, []);
-
-  function openAdd(defaultIncome = true) {
-    setForm({ ...empty, is_income: defaultIncome });
-    setError('');
-    setModal({ mode: 'add' });
-  }
-  function openEdit(row) {
-    setForm({
-      is_income: row.is_income,
-      counterparty: row.counterparty || '',
-      description: row.description || '',
-      amount: row.amount,
-      due_date: fmt(row.due_date),
-      category: row.category || '',
-      project_id: row.project_id || '',
-      recurrence: row.recurrence || '',
-      recurrence_end: fmt(row.recurrence_end),
-    });
-    setError('');
-    setModal({ mode: 'edit', id: row.id });
-  }
-  function close() {
-    setModal(null);
-  }
-
-  function set(key, val) {
-    setForm((f) => ({ ...f, [key]: val }));
-  }
-
-  async function save() {
-    if (!form.counterparty || !form.amount || !form.due_date) {
-      setError('Counterparty, amount and due date are required');
-      return;
-    }
-    try {
-      if (modal.mode === 'add') await api.post('/api/transactions', form);
-      else await api.put(`/api/transactions/${modal.id}`, form);
-      close();
-      load();
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  async function del(id) {
-    if (!confirm('Delete this transaction?')) return;
-    await api.delete(`/api/transactions/${id}`);
-    load();
-  }
 
   async function togglePaid(row) {
     await api.patch(`/api/transactions/${row.id}/paid`, { paid: !row.paid });
@@ -128,16 +111,15 @@ export default function Transactions() {
       : rows.filter((r) => (filter === 'income' ? r.is_income : !r.is_income));
 
   const field = (label, key, type = 'text') => (
-    <div>
-      <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
+    <Field label={label}>
       <input
         type={type}
         step={type === 'number' ? '0.01' : undefined}
         value={form[key]}
-        onChange={(e) => set(key, e.target.value)}
-        className="w-full border rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+        onChange={(e) => setField(key, e.target.value)}
+        className={inputClass}
       />
-    </div>
+    </Field>
   );
 
   return (
@@ -172,13 +154,13 @@ export default function Transactions() {
             Import CSV
           </button>
           <button
-            onClick={() => openAdd(true)}
+            onClick={() => openAdd({ is_income: true })}
             className="px-3 py-1.5 bg-green-600 text-white text-sm rounded hover:bg-green-700"
           >
             + Invoice
           </button>
           <button
-            onClick={() => openAdd(false)}
+            onClick={() => openAdd({ is_income: false })}
             className="px-3 py-1.5 bg-red-600 text-white text-sm rounded hover:bg-red-700"
           >
             + Bill
@@ -233,9 +215,7 @@ export default function Transactions() {
                   >
                     {row.description}
                   </td>
-                  <td
-                    className={`px-4 py-3 text-right ${paid ? 'line-through text-gray-400' : row.is_income ? 'text-green-700' : 'text-red-700'}`}
-                  >
+                  <td className={`px-4 py-3 text-right ${amountClass(row, paid)}`}>
                     {row.is_income ? '+' : '-'}
                     {formatCurrency(row.amount)}
                   </td>
@@ -293,7 +273,10 @@ export default function Transactions() {
                     <button onClick={() => openEdit(row)} className="text-blue-600 hover:underline">
                       Edit
                     </button>
-                    <button onClick={() => del(row.id)} className="text-red-500 hover:underline">
+                    <button
+                      onClick={() => remove(row.id, 'Delete this transaction?')}
+                      className="text-red-500 hover:underline"
+                    >
                       Delete
                     </button>
                   </td>
@@ -317,34 +300,33 @@ export default function Transactions() {
           onClose={close}
         >
           <div className="space-y-3">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Type</label>
+            <fieldset>
+              <legend className="block text-sm font-medium text-gray-700 mb-1">Type</legend>
               <div className="flex rounded border overflow-hidden text-sm">
                 <button
-                  onClick={() => set('is_income', true)}
+                  onClick={() => setField('is_income', true)}
                   className={`flex-1 py-1.5 ${form.is_income ? 'bg-green-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
                 >
                   Invoice (income)
                 </button>
                 <button
-                  onClick={() => set('is_income', false)}
+                  onClick={() => setField('is_income', false)}
                   className={`flex-1 py-1.5 ${!form.is_income ? 'bg-red-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
                 >
                   Bill (expense)
                 </button>
               </div>
-            </div>
+            </fieldset>
             {field(form.is_income ? 'Client' : 'Supplier', 'counterparty')}
             {field('Description', 'description')}
             {field('Amount', 'amount', 'number')}
             {field('Due Date', 'due_date', 'date')}
             {!form.is_income && (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
+              <Field label="Category">
                 <select
                   value={form.category}
-                  onChange={(e) => set('category', e.target.value)}
-                  className="w-full border rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  onChange={(e) => setField('category', e.target.value)}
+                  className={inputClass}
                 >
                   <option value="">— None —</option>
                   {categories.map((c) => (
@@ -353,14 +335,13 @@ export default function Transactions() {
                     </option>
                   ))}
                 </select>
-              </div>
+              </Field>
             )}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Project</label>
+            <Field label="Project">
               <select
                 value={form.project_id}
-                onChange={(e) => set('project_id', e.target.value)}
-                className="w-full border rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                onChange={(e) => setField('project_id', e.target.value)}
+                className={inputClass}
               >
                 <option value="">— None —</option>
                 {projects.map((p) => (
@@ -369,9 +350,8 @@ export default function Transactions() {
                   </option>
                 ))}
               </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Recurrence</label>
+            </Field>
+            <Field label="Recurrence">
               <select
                 value={form.recurrence}
                 onChange={(e) =>
@@ -382,7 +362,7 @@ export default function Transactions() {
                     recurrence_end: e.target.value ? f.recurrence_end : '',
                   }))
                 }
-                className="w-full border rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className={inputClass}
               >
                 {RECURRENCE_OPTIONS.map(([value, label]) => (
                   <option key={value} value={value}>
@@ -390,35 +370,24 @@ export default function Transactions() {
                   </option>
                 ))}
               </select>
-            </div>
+            </Field>
             {form.recurrence && (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Recurrence end <span className="text-gray-400">(optional)</span>
-                </label>
+              <Field
+                label={
+                  <>
+                    Recurrence end <span className="text-gray-400">(optional)</span>
+                  </>
+                }
+              >
                 <input
                   type="date"
                   value={form.recurrence_end}
-                  onChange={(e) => set('recurrence_end', e.target.value)}
-                  className="w-full border rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  onChange={(e) => setField('recurrence_end', e.target.value)}
+                  className={inputClass}
                 />
-              </div>
+              </Field>
             )}
-            {error && <p className="text-red-500 text-sm">{error}</p>}
-            <div className="flex justify-end gap-2 pt-1">
-              <button
-                onClick={close}
-                className="px-4 py-1.5 text-sm border rounded hover:bg-gray-50"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={save}
-                className="px-4 py-1.5 text-sm bg-blue-600 text-white rounded hover:bg-blue-700"
-              >
-                Save
-              </button>
-            </div>
+            <FormActions error={error} onCancel={close} onSave={save} />
           </div>
         </Modal>
       )}

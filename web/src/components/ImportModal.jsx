@@ -5,9 +5,10 @@ import { parseCsv } from '../csv';
 import { TX_FIELDS, rowToPayload, autoMap } from '../transactionsCsv';
 
 export default function ImportModal({ categories, projects, onClose, onImported }) {
-  const [parsed, setParsed] = useState(null); // { headers, rows }
+  // parsed holds the CSV's headers and rows; result holds the imported/failed counts.
+  const [parsed, setParsed] = useState(null);
   const [mapping, setMapping] = useState({});
-  const [result, setResult] = useState(null); // { imported, failed }
+  const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -74,7 +75,13 @@ export default function ImportModal({ categories, projects, onClose, onImported 
             due_date, and optionally counterparty, description, category, project, recurrence,
             recurrence_end.
           </p>
-          <input type="file" accept=".csv,text/csv" onChange={onFile} className="text-sm" />
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            aria-label="CSV file"
+            onChange={onFile}
+            className="text-sm"
+          />
           {error && <p className="text-sm text-red-600">{error}</p>}
         </div>
       )}

@@ -18,7 +18,7 @@ function fmt(date) {
 }
 
 function pivot(rows, labelKey, weekCount, allWeekEnds) {
-  const names = [...new Set(rows.map((r) => r[labelKey]))].sort();
+  const names = [...new Set(rows.map((r) => r[labelKey]))].sort((a, b) => a.localeCompare(b));
   const weeks = Array.from({ length: weekCount }, (_, i) => i + 1);
 
   const lookup = {};
@@ -160,7 +160,7 @@ function BalanceTable({ balances }) {
   );
 }
 
-const CustomTooltip = ({ active, payload, label }) => {
+export const CustomTooltip = ({ active, payload, label }) => {
   if (!active || !payload?.length) return null;
   const v = payload[0].value;
   return (

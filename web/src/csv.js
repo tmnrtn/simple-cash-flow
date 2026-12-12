@@ -5,7 +5,7 @@
 export function toCsv(headers, rows) {
   const esc = (val) => {
     const s = val === null || val === undefined ? '' : String(val);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
   };
   const lines = [headers.map(esc).join(',')];
   for (const row of rows) lines.push(headers.map((h) => esc(row[h])).join(','));
