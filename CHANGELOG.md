@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.2](https://github.com/tmnrtn/simple-cash-flow/compare/v1.3.1...v1.3.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **security:** resolve 30 Dependabot alerts ([#62](https://github.com/tmnrtn/simple-cash-flow/issues/62)) ([520f171](https://github.com/tmnrtn/simple-cash-flow/commit/520f171508b0ea3715df25b9ff19b3dea2d1af3a))
+* **sonar:** resolve 2 SonarQube issues ([#64](https://github.com/tmnrtn/simple-cash-flow/issues/64)) ([9650768](https://github.com/tmnrtn/simple-cash-flow/commit/9650768401fcec7d284a17585d12cf3b58eae11b))
+
 ## [1.3.1](https://github.com/tmnrtn/simple-cash-flow/compare/v1.3.0...v1.3.1) (2026-12-12)
 
 
