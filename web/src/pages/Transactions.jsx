@@ -82,8 +82,15 @@ export default function Transactions() {
   const [importing, setImporting] = useState(false);
 
   useEffect(() => {
-    api.get('/api/categories').then(setCategories);
-    api.get('/api/projects').then(setProjects);
+    // On failure the dropdowns just stay empty; the main list surfaces errors.
+    api
+      .get('/api/categories')
+      .then(setCategories)
+      .catch(() => {});
+    api
+      .get('/api/projects')
+      .then(setProjects)
+      .catch(() => {});
   }, []);
 
   async function togglePaid(row) {

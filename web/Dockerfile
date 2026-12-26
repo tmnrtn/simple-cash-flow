@@ -1,5 +1,5 @@
 # --- build stage: compile the SPA to static assets ---
-FROM node:20-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 # npm install (not ci) so the Alpine/musl-native rollup binary resolves
@@ -9,7 +9,7 @@ COPY . .
 RUN npm run build
 
 # --- dev stage: Vite dev server with hot reload (used by docker-compose.dev.yml) ---
-FROM node:20-alpine AS dev
+FROM node:26-alpine AS dev
 WORKDIR /app
 COPY package*.json ./
 RUN npm install
