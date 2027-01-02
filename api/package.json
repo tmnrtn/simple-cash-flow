@@ -22,7 +22,7 @@
     "@testcontainers/postgresql": "^12.2.3",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^9.1.0",
-    "globals": "^15.9.0",
+    "globals": "^17.15.1",
     "prettier": "^3.3.3"
   }
 }
